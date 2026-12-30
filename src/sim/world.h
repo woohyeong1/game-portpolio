@@ -1,28 +1,41 @@
 #pragma once
 
-#include "sim/entity.h"
-
 #include <cstdint>
-#include <vector>
+#include <deque>
+#include <unordered_map>
+
+#include "sim/entity.h"
+#include "sim/input_command.h"
 
 namespace sim {
 
     class World {
     public:
-        explicit World(Bounds bounds = {});
+        World(float min_x = 0.0f, float max_x = 100.0f, float min_y = 0.0f, float max_y = 100.0f);
 
-        uint32_t SpawnEntity(float x, float y, float vx, float vy, float radius = 1.0f);
-        void Step(float dt, bool bounce_on_bounds = true);
+        void AddEntity(const Entity& entity);
+        void EnqueueInput(const InputCommand& cmd);
+        void Step(float dt);
 
-        uint64_t tick() const { return tick_; }
-        const Bounds& bounds() const { return bounds_; }
-        const std::vector<Entity>& entities() const { return entities_; }
+        std::uint32_t current_tick() const noexcept { return current_tick_; }
+        std::uint64_t dropped_stale_inputs() const noexcept { return dropped_stale_inputs_; }
+
+        const Entity* FindEntity(std::uint32_t id) const noexcept;
+        std::unordered_map<std::uint32_t, Entity>& entities() noexcept { return entities_; }
+        const std::unordered_map<std::uint32_t, Entity>& entities() const noexcept { return entities_; }
 
     private:
-        Bounds bounds_;
-        uint64_t tick_ = 0;
-        uint32_t next_id_ = 1;
-        std::vector<Entity> entities_;
+        void ApplyCommandsForCurrentTick(float dt);
+
+        float min_x_ = 0.0f;
+        float max_x_ = 100.0f;
+        float min_y_ = 0.0f;
+        float max_y_ = 100.0f;
+
+        std::uint32_t current_tick_ = 0;
+        std::uint64_t dropped_stale_inputs_ = 0;
+        std::deque<InputCommand> input_queue_;
+        std::unordered_map<std::uint32_t, Entity> entities_;
     };
 
 } // namespace sim
