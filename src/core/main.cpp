@@ -1,40 +1,54 @@
-#include "sim/world.h"
-
-#include <chrono>
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
-#include <thread>
+
+#include "sim/world.h"
 
 int main() {
-    using clock = std::chrono::steady_clock;
-    constexpr auto kTickInterval = std::chrono::milliseconds(50); // 20Hz
-    constexpr float kFixedDt = 0.05f;
+    constexpr float kFixedDt = 0.05f; // 20Hz
+    constexpr int kTotalTicks = 100;
 
-    sim::World world(sim::Bounds{ 0.0f, 100.0f, 0.0f, 100.0f });
-    world.SpawnEntity(80.0f, 50.0f, 65.0f, 20.0f, 1.0f);
+    sim::World world(0.0f, 100.0f, 0.0f, 100.0f);
+    world.AddEntity(sim::Entity{
+        .id = 1,
+        .x = 80.0f,
+        .y = 50.0f,
+        .vx = 65.0f,
+        .vy = 20.0f,
+        });
 
-    uint64_t tick = 0;
-    auto next_tick = clock::now();
+    // 100틱 루프 시작 전 로컬 루프백 입력 예약
+    world.EnqueueInput(sim::InputCommand{
+        .tick = 10,
+        .entity_id = 1,
+        .move_x = -1.0f,
+        .move_y = 0.0f,
+        .buttons = static_cast<std::uint8_t>(sim::InputButtons::Dash),
+        });
+
+    world.EnqueueInput(sim::InputCommand{
+        .tick = 30,
+        .entity_id = 1,
+        .move_x = 0.0f,
+        .move_y = 1.0f,
+        .buttons = 0,
+        });
 
     std::cout << "[Server] Fixed tick loop started (20Hz) with sim::World\n";
+    std::cout << std::fixed << std::setprecision(1);
 
-    while (tick < 100) {
-        next_tick += kTickInterval;
+    for (int i = 0; i < kTotalTicks; ++i) {
+        world.Step(kFixedDt);
 
-        world.Step(kFixedDt, /*bounce_on_bounds=*/true);
-
-        if (tick % 20 == 0) {
-            const auto& e = world.entities().front();
-            std::cout << "Tick: " << tick
-                << " | pos=(" << std::fixed << std::setprecision(1) << e.x << ", " << e.y << ")"
-                << " | vel=(" << e.vx << ", " << e.vy << ")\n";
+        const sim::Entity* e = world.FindEntity(1);
+        if (e != nullptr && (i % 20 == 0 || i == 10 || i == 30)) {
+            std::cout << "Tick: " << i
+                << " | pos=(" << e->x << ", " << e->y << ")"
+                << " | vel=(" << e->vx << ", " << e->vy << ")\n";
         }
-
-        ++tick;
-        std::this_thread::sleep_until(next_tick);
     }
 
-    std::cout << "[Server] Done.\n";
+    std::cout << "[Server] Done. dropped_stale_inputs="
+        << world.dropped_stale_inputs() << "\n";
     return 0;
 }
